@@ -1,0 +1,41 @@
+name: Update CyberPulse data
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cyberpulse-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: python -m unittest discover -s tests
+
+      - run: python scripts/update_data.py
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+      - name: Commit successful snapshot
+        run: |
+          git config user.name 'CyberPulse automation'
+          git config user.email 'cyberpulse-bot@users.noreply.github.com'
+          git add public/snapshot.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update cybersecurity data snapshot'
+            git push
+          fi
