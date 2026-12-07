@@ -1,0 +1,35 @@
+name: Update CyberPulse news
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/update_news.py
+      - .github/workflows/news.yml
+  schedule:
+    - cron: '43 */4 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: cyberpulse-update
+  cancel-in-progress: false
+jobs:
+  news:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_news.py
+      - run: python scripts/update_news.py
+      - name: Commit news snapshot
+        run: |
+          git config user.name 'CyberPulse automation'
+          git config user.email 'cyberpulse-bot@users.noreply.github.com'
+          git add public/news.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update cybersecurity news and CSIRT alerts'
+            git push
+          fi

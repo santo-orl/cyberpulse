@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
 
 OUTPUT = Path(__file__).resolve().parents[1] / "public" / "news.js"
@@ -66,6 +67,58 @@ def parse_feed(payload, base, hosts):
     if not rows:
         raise ValueError("No usable entries")
     return sorted(rows,key=lambda n:n["published"] or "",reverse=True)[:30]
+CSIRT_TELEGRAM = "https://telegram.me/s/CSIRT_italia"
+
+class CsirtMessages(HTMLParser):
+    """Read only public official-channel alert headlines, dates and ACN links."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.messages = []
+        self.current = None
+        self.in_text = False
+        self.first_line = False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        classes = a.get("class", "").split()
+        if tag == "div" and "tgme_widget_message" in classes and re.fullmatch(r"CSIRT_italia/\d+", a.get("data-post", ""), re.I):
+            self.current = {"title": [], "url": None, "published": None}
+            self.messages.append(self.current)
+            self.in_text = self.first_line = False
+        if self.current is None:
+            return
+        if tag == "div" and "tgme_widget_message_text" in classes:
+            self.in_text = self.first_line = True
+        if self.in_text and tag == "br":
+            self.first_line = False
+        if self.in_text and tag == "a" and not self.current["url"]:
+            href = a.get("href", "")
+            url = safe_url(href, CSIRT_TELEGRAM, SOURCES["csirt"][1])
+            if url and urllib.parse.urlsplit(url).path.startswith("/portale/w/"):
+                self.current["url"] = url
+        if tag == "time" and "time" in classes:
+            self.current["published"] = normalized_date(a.get("datetime", ""))
+
+    def handle_endtag(self, tag):
+        if tag == "div" and self.in_text:
+            self.in_text = self.first_line = False
+
+    def handle_data(self, data):
+        if self.in_text and self.first_line and self.current is not None:
+            self.current["title"].append(data)
+
+def parse_csirt_telegram(payload):
+    parser = CsirtMessages()
+    parser.feed(payload.decode("utf-8"))
+    rows = {}
+    for m in parser.messages:
+        title = " ".join("".join(m["title"]).split())
+        if title and m["url"] and m["published"]:
+            rows[m["url"]] = {"title": title[:400], "url": m["url"], "published": m["published"]}
+    if not rows:
+        raise ValueError("No usable official-channel alerts")
+    return sorted(rows.values(), key=lambda n:n["published"], reverse=True)[:30]
+
 def download(url):
     req=urllib.request.Request(url,headers={"User-Agent":"CyberPulse/0.3 RSS reader","Accept":"application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
     with urllib.request.urlopen(req,timeout=30) as resp:
@@ -84,13 +137,21 @@ def collect(prior, fetch=download, now=None):
     results={}
     for key,(url,hosts) in SOURCES.items():
         try:
-            items=parse_feed(fetch(url),url,hosts)
-            results[key]={"status":"ok","fetchedAt":now,"checkedAt":now,"items":items}
+            method = "rss"
+            try:
+                items = parse_feed(fetch(url), url, hosts)
+            except Exception as rss_error:
+                if key != "csirt":
+                    raise
+                print(f"::warning::csirt RSS: {rss_error}; using official Telegram channel")
+                items = parse_csirt_telegram(fetch(CSIRT_TELEGRAM))
+                method = "telegram"
+            results[key]={"status":"ok","fetchedAt":now,"checkedAt":now,"items":items,"method":method}
             print(f"{key}: {len(items)} entries")
         except Exception as exc:
             old=prior.get("sources",{}).get(key,{})
-            results[key]={"status":"error","fetchedAt":old.get("fetchedAt"),"checkedAt":now,"items":old.get("items",[])}
-            print(f"::warning::{key}: {type(exc).__name__}; previous data kept")
+            results[key]={"status":"error","fetchedAt":old.get("fetchedAt"),"checkedAt":now,"items":old.get("items",[]),"method":old.get("method")}
+            print(f"::warning::{key}: {exc}; previous data kept")
     return {"sources":results}
 def write(data,path):
     tmp=path.with_suffix(".tmp")
