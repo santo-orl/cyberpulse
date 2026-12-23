@@ -1,8 +1,8 @@
-# CyberPulse v0.3
-Piattaforma di Cyber Threat Intelligence personale — struttura statica a costo iniziale zero.
+# CyberPulse v0.5
+Osservatorio di Cyber Threat Intelligence: vulnerabilità, notizie internazionali e avvisi CSIRT Italia / ACN. Homepage con animazioni decorative locali e supporto a prefers-reduced-motion.
 
 ## Prova locale
-Apri public/demo.html per il prototipo con dati esplicitamente fittizi. Apri public/index.html per la modalità ufficiale (vuota fino al primo aggiornamento). Per aggiornare:
+Apri public/index.html per il portale. Il prototipo storico con dati fittizi e gli strumenti della versione precedente sono conservati in archive/ (non pubblicata). Per aggiornare:
 ```bash
 python scripts/update_data.py
 python scripts/update_news.py
@@ -20,9 +20,8 @@ L'aggiornamento è atomico: se una fonte fallisce, il file precedente non viene 
 
 ## Threat News e Focus Italia
 - Threat News: titoli, date e URL originali di BleepingComputer e SANS Internet Storm Center.
-- Focus Italia: feed RSS CSIRT Italia / ACN e collegamento diretto alla pagina ufficiale Alert e Bollettini.
+- Focus Italia: feed RSS CSIRT Italia / ACN, fallback sul canale Telegram ufficiale e collegamento diretto alla pagina Alert e Bollettini.
 - Il workflow **Update CyberPulse news** si avvia ogni quattro ore, al primo caricamento del workflow, e manualmente. Se un feed non risponde, conserva gli ultimi risultati; il catalogo CVE è indipendente.
-- Daily Briefing: riepilogo automatico di CVE, notizie e avvisi; non utilizza IA e non è un bollettino di rischio aziendale.
 
 ## Pubblicazione
 1. Crea un repository GitHub pubblico e carica questa cartella mantenendo .github/workflows/update.yml.
@@ -40,4 +39,4 @@ node tests/test_ui.js
 I test usano esclusivamente fixture sintetiche; nessuna fixture viene pubblicata in modalità ufficiale. La versione distribuita parte senza dati reali se il primo download non è stato eseguito.
 
 ## In lavorazione
-Traduzione delle descrizioni; account/watchlist sincronizzati e Supabase opzionali. Daily Briefing calcolato da dati strutturati, senza costi AI. Watchlist salvata nel browser; indicizzazione completa e cronologia persistente non sono ancora implementate.
+Traduzione delle descrizioni e indicizzazione completa del catalogo.
